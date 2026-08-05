@@ -1,0 +1,8 @@
+# cp terraform.tfvars.example terraform.tfvars, then fill in the values from the vendor's
+# connection flow. terraform.tfvars is gitignored — the external ID is a secret.
+
+# Decide this before the first apply — see variables.tf.
+region = "us-east-1"
+
+external_id       = "REPLACE_WITH_YOUR_EXTERNAL_ID"
+vendor_account_id = "REPLACE_WITH_VENDOR_ACCOUNT_ID"

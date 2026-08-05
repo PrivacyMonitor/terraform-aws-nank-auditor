@@ -1,0 +1,9 @@
+# Never commit these — terraform.tfvars carries the external ID, which is a secret.
+*.tfvars
+!*.tfvars.example
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform/
+.terraform.lock.hcl
+crash.log

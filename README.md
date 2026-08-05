@@ -69,6 +69,18 @@ the organization later get the role with no further applies.
 Submit the **management account's** `role_arn`. Member-account roles are discovered by the
 vendor, not submitted.
 
+## Examples
+
+The snippets above are `module` blocks — this module declares no provider of its own, so it
+needs a root module around it. `examples/` has that wiring complete, ready to copy or clone:
+
+- [`examples/single-account`](examples/single-account) — one AWS account.
+- [`examples/organization`](examples/organization) — management account plus every member
+  account, in one apply.
+
+Each is a runnable directory: `cp terraform.tfvars.example terraform.tfvars`, fill in the
+two values from the setup endpoint, `terraform init && terraform apply`.
+
 ## Inputs
 
 | Name | Type | Default | Description |
