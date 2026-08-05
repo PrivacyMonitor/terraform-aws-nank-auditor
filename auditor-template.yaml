@@ -1,0 +1,134 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Cross-account auditor role for a compliance vendor.
+  One template for the whole organization: deploy as a regular stack in the
+  management account and as a service-managed StackSet for member accounts —
+  the management-only policy is created only where AccountId matches
+  ManagementAccountId.
+
+  Edit the parameter Defaults below for your vendor/workspace, or use the
+  template the vendor's connection flow generates (it has these baked in).
+
+Parameters:
+  VendorAccountId:
+    Type: String
+    Default: REPLACE_WITH_VENDOR_ACCOUNT_ID # set by the vendor's connection flow
+    Description: AWS account ID the vendor assumes the role from
+  ExternalId:
+    Type: String
+    Default: REPLACE_WITH_EXTERNAL_ID_FROM_VENDOR
+    Description: Workspace-specific external ID from the vendor's connection flow
+    NoEcho: true
+  ManagementAccountId:
+    Type: String
+    Default: ""
+    Description: >-
+      AWS Organization management account ID. The management-only policy is
+      created only in this account; leave the value set for all deployments —
+      the condition handles the rest.
+
+Conditions:
+  IsManagementAccount: !Equals [!Ref "AWS::AccountId", !Ref ManagementAccountId]
+
+Resources:
+  AdditionalPermissionsPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: NankAdditionalPermissions
+      Description: Extra permissions required by the compliance vendor
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: BaseDenySensitiveReads
+            Effect: Deny
+            Action:
+              - datapipeline:EvaluateExpression
+              - datapipeline:QueryObjects
+              - rds:DownloadDBLogFilePortion
+            Resource: "*"
+          # Remove the optional blocks below if those products are not
+          # enabled in the vendor's connection flow.
+          - Sid: OptionalCodeCommit
+            Effect: Allow
+            Action:
+              - codecommit:GetApprovalRuleTemplate
+              - codecommit:ListPullRequests
+              - codecommit:GetCommentsForPullRequest
+              - codecommit:GetPullRequest
+              - codecommit:GetPullRequestApprovalStates
+            Resource: "*"
+          - Sid: OptionalIamIdentityCenter
+            Effect: Allow
+            Action:
+              - identitystore:Describe*
+              - identitystore:Get*
+              - identitystore:IsMemberInGroups
+              - identitystore:List*
+            Resource: "*"
+          # Backup/resilience evidence. SecurityAudit already grants
+          # ListBackupVaults, GetBackupVaultAccessPolicy and
+          # GetBackupVaultNotifications; these are the reads it misses.
+          - Sid: BackupPosture
+            Effect: Allow
+            Action:
+              - backup:DescribeBackupVault
+              - backup:GetBackupPlan
+              - backup:GetBackupSelection
+              - backup:ListBackupJobs
+              - backup:ListBackupPlans
+              - backup:ListBackupSelections
+              - backup:ListProtectedResources
+              - backup:ListRecoveryPointsByResource
+            Resource: "*"
+
+  ManagementAccountPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Condition: IsManagementAccount
+    Properties:
+      ManagedPolicyName: NankManagementAccountPermissions
+      Description: Organization discovery permissions for the compliance vendor
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OrganizationReadAccess
+            Effect: Allow
+            Action:
+              - organizations:DescribeAccount
+              - organizations:DescribeOrganization
+              - organizations:ListAccounts
+              - organizations:ListAccountsForParent
+              - organizations:ListOrganizationalUnitsForParent
+              - organizations:ListRoots
+              - organizations:ListTagsForResource
+            Resource: "*"
+
+  AuditorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      # Fixed name, not a parameter: the vendor assumes this exact name in every member
+      # account, and the StackSet deploying this template to member accounts passes no
+      # parameters. Renaming it breaks organization-wide sync.
+      RoleName: nank-auditor
+      Description: Cross-account audit role assumed by the compliance vendor
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub arn:aws:iam::${VendorAccountId}:root
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/SecurityAudit
+        - !Ref AdditionalPermissionsPolicy
+        - !If
+          - IsManagementAccount
+          - !Ref ManagementAccountPolicy
+          - !Ref AWS::NoValue
+
+Outputs:
+  RoleArn:
+    Description: Paste this ARN into the vendor UI (management account only)
+    Value: !GetAtt AuditorRole.Arn

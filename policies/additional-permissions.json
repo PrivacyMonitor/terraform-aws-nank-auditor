@@ -1,0 +1,53 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "BaseDenySensitiveReads",
+      "Effect": "Deny",
+      "Action": [
+        "datapipeline:EvaluateExpression",
+        "datapipeline:QueryObjects",
+        "rds:DownloadDBLogFilePortion"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "OptionalCodeCommit",
+      "Effect": "Allow",
+      "Action": [
+        "codecommit:GetApprovalRuleTemplate",
+        "codecommit:ListPullRequests",
+        "codecommit:GetCommentsForPullRequest",
+        "codecommit:GetPullRequest",
+        "codecommit:GetPullRequestApprovalStates"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "OptionalIamIdentityCenter",
+      "Effect": "Allow",
+      "Action": [
+        "identitystore:Describe*",
+        "identitystore:Get*",
+        "identitystore:IsMemberInGroups",
+        "identitystore:List*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "BackupPosture",
+      "Effect": "Allow",
+      "Action": [
+        "backup:DescribeBackupVault",
+        "backup:GetBackupPlan",
+        "backup:GetBackupSelection",
+        "backup:ListBackupJobs",
+        "backup:ListBackupPlans",
+        "backup:ListBackupSelections",
+        "backup:ListProtectedResources",
+        "backup:ListRecoveryPointsByResource"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
