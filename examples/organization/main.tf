@@ -2,7 +2,7 @@
 # member account through a service-managed CloudFormation StackSet.
 #
 # Run this with MANAGEMENT ACCOUNT credentials. See README.md for the one-time
-# enable-aws-service-access prerequisite.
+# activate-organizations-access prerequisite.
 
 terraform {
   required_version = ">= 1.0"
@@ -23,8 +23,10 @@ module "nank_auditor" {
   source  = "PrivacyMonitor/nank-auditor/aws"
   version = "~> 1.0"
 
-  external_id       = var.external_id
-  vendor_account_id = var.vendor_account_id
+  external_id = var.external_id
+
+  # vendor_account_id defaults to the vendor's production account. Set it only if the setup
+  # endpoint returns a different vendorAccountId.
 
   organization_enabled = true
 

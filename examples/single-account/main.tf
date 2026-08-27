@@ -20,6 +20,8 @@ module "nank_auditor" {
   source  = "PrivacyMonitor/nank-auditor/aws"
   version = "~> 1.0"
 
-  external_id       = var.external_id
-  vendor_account_id = var.vendor_account_id
+  external_id = var.external_id
+
+  # vendor_account_id defaults to the vendor's production account. Set it only if the setup
+  # endpoint returns a different vendorAccountId.
 }

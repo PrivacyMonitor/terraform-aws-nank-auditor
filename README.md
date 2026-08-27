@@ -6,16 +6,31 @@ configuration. Everything it grants is read-only.
 One module covers both cases: a single AWS account, or every account in an AWS
 Organization.
 
+## What the role can read
+
+| Policy | What it does |
+|---|---|
+| `SecurityAudit` | AWS-managed. The descriptive reads an auditor needs — IAM, security groups, S3 bucket settings, encryption and backup configuration. |
+| `NankAdditionalPermissions` | Denies `rds:DownloadDBLogFilePortion`, `datapipeline:EvaluateExpression` and `datapipeline:QueryObjects` — the three `SecurityAudit` grants that can reach data rather than configuration. Adds read-only CodeCommit pull-request, IAM Identity Center and AWS Backup calls that `SecurityAudit` doesn't cover. |
+| `NankManagementAccountPermissions` | Only when `organization_enabled`, and only in the management account: `organizations:List*` / `Describe*`, to enumerate member accounts. |
+
+No `Allow` in any of them can write, delete, or read object data — no `s3:GetObject`, no
+database queries, no `kms:Decrypt`. The exact statements are in [`policies/`](policies).
+
 ## Before you start
 
-Call the vendor's setup endpoint to get your `externalId` and `vendorAccountId`:
+Call the vendor's setup endpoint to get your `externalId` — the one value that is specific
+to your workspace:
 
 ```
 GET /organizations/{orgId}/integrations/{id}/setup
 ```
 
-Treat the external ID as a secret — pass it from a variable or your secret store, don't
-commit it.
+Treat it as a secret — pass it from a variable or your secret store, don't commit it.
+
+The same response carries a `vendorAccountId`. You do not normally need it: the module
+already defaults to the vendor's production account. Pass `vendor_account_id` only if the
+value the endpoint returns differs from that default.
 
 ## One AWS account
 
@@ -24,8 +39,7 @@ module "nank_auditor" {
   source  = "PrivacyMonitor/nank-auditor/aws"
   version = "~> 1.0"
 
-  external_id       = var.nank_external_id
-  vendor_account_id = "123456789012"
+  external_id = var.nank_external_id
 }
 
 output "nank_role_arn" {
@@ -45,8 +59,7 @@ module "nank_auditor" {
   source  = "PrivacyMonitor/nank-auditor/aws"
   version = "~> 1.0"
 
-  external_id       = var.nank_external_id
-  vendor_account_id = "123456789012"
+  external_id = var.nank_external_id
 
   organization_enabled = true
 
@@ -55,11 +68,31 @@ module "nank_auditor" {
 }
 ```
 
-One-time prerequisite, from the management account:
+One-time prerequisite, from the management account — trusted access between StackSets and
+AWS Organizations. Run these in the **same region you are applying in** (`stack_set_region`,
+or your provider's region): the status is reported per region, so activating it elsewhere
+does not count. Check whether you already have it (Control Tower and most established
+organizations do):
 
 ```bash
-aws organizations enable-aws-service-access \
-  --service-principal stacksets.cloudformation.amazonaws.com
+aws cloudformation describe-organizations-access --region <your-region>
+```
+
+If that prints anything other than `ENABLED`:
+
+```bash
+aws cloudformation activate-organizations-access --region <your-region>
+```
+
+Your organization must also have [all features](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_org_support-all-features.html)
+enabled — service-managed StackSets are unavailable with consolidated billing only.
+
+If the apply still fails on trusted access after `describe-organizations-access` reports
+`ENABLED`, confirm the Organizations side agrees — the list should contain
+`member.org.stacksets.cloudformation.amazonaws.com`:
+
+```bash
+aws organizations list-aws-service-access-for-organization
 ```
 
 Member accounts are reached through a service-managed CloudFormation StackSet, because
@@ -78,15 +111,15 @@ needs a root module around it. `examples/` has that wiring complete, ready to co
 - [`examples/organization`](examples/organization) — management account plus every member
   account, in one apply.
 
-Each is a runnable directory: `cp terraform.tfvars.example terraform.tfvars`, fill in the
-two values from the setup endpoint, `terraform init && terraform apply`.
+Each is a runnable directory: `cp terraform.tfvars.example terraform.tfvars`, fill in your
+external ID, `terraform init && terraform apply`.
 
 ## Inputs
 
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `external_id` | string | *required* | External ID from the setup endpoint. Sensitive. |
-| `vendor_account_id` | string | *required* | AWS account ID that assumes the role. |
+| `vendor_account_id` | string | `"905418468961"` | AWS account ID that assumes the role. Same for every customer — override only if the setup endpoint returns something else. |
 | `organization_enabled` | bool | `false` | Apply in an Organization's management account: adds org-discovery permissions and deploys to member accounts. |
 | `organizational_unit_ids` | list(string) | `[]` | OUs to target. Empty = organization root. |
 | `stack_set_name` | string | `"nank-auditor"` | StackSet name in the management account. |

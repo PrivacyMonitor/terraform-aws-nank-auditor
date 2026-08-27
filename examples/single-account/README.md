@@ -4,11 +4,15 @@ Creates the read-only auditor role in a single AWS account.
 
 ## Before you start
 
-Call the vendor's setup endpoint to get your `externalId` and `vendorAccountId`:
+Call the vendor's setup endpoint to get your `externalId`:
 
 ```
 GET /organizations/{orgId}/integrations/{id}/setup
 ```
+
+That is the only value you need to supply — the account the vendor assumes the role from is
+already the module's default. If the endpoint's `vendorAccountId` differs from it, set
+`vendor_account_id` on the `module` block in `main.tf`.
 
 You need credentials for the account you're connecting, with permission to create IAM roles
 and policies.
@@ -16,7 +20,7 @@ and policies.
 ## Run it
 
 ```bash
-cp terraform.tfvars.example terraform.tfvars   # fill in your values
+cp terraform.tfvars.example terraform.tfvars   # fill in your external ID
 terraform init
 terraform apply
 ```

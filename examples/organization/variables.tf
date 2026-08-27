@@ -8,8 +8,3 @@ variable "external_id" {
   sensitive   = true
   description = "Workspace-specific external ID from the vendor's connection flow (GET /organizations/{orgId}/integrations/{id}/setup). Confused-deputy protection — treat it as a secret and keep it out of version control."
 }
-
-variable "vendor_account_id" {
-  type        = string
-  description = "AWS account ID the vendor assumes the role from. Returned by the same setup endpoint as vendorAccountId."
-}

@@ -6,12 +6,13 @@ variable "external_id" {
 
 variable "vendor_account_id" {
   type        = string
-  default     = "REPLACE_WITH_VENDOR_ACCOUNT_ID"
-  description = "AWS account ID the vendor assumes the role from. Also returned by the setup endpoint."
+  default     = "905418468961"
+  description = "AWS account ID the vendor assumes the role from. Defaults to the vendor's production account — leave it unset unless the setup endpoint returns a different vendorAccountId."
 
-  # The default is deliberately invalid, so an unset value fails at plan time instead of
-  # producing a trust policy with a bogus principal. Supply the value from the setup
-  # endpoint.
+  # Defaulted rather than required: this is the same value for every customer, so making it
+  # mandatory only forced everyone to copy a constant. It stays overridable so a caller
+  # pointed at a different vendor environment isn't blocked, and the setup endpoint remains
+  # the authority — if the vendorAccountId it returns differs from this default, pass it.
   validation {
     condition     = can(regex("^[0-9]{12}$", var.vendor_account_id))
     error_message = "vendor_account_id must be a 12-digit AWS account ID — take it from the setup endpoint's vendorAccountId."

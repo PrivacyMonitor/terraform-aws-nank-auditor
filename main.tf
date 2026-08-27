@@ -82,10 +82,20 @@ resource "aws_iam_role_policy_attachment" "management" {
 # StackSets structurally cannot target the management account — which is why the role above
 # is created directly, in the same apply.
 #
-# PREREQUISITE — run once, from the management account:
+# PREREQUISITE — run once, from the management account (an org with all features enabled),
+# in the SAME region as local.stack_set_region: the status is reported per region, so
+# activating it in us-east-1 does not help a stack set deployed to ca-central-1.
 #
-#   aws organizations enable-aws-service-access \
-#     --service-principal stacksets.cloudformation.amazonaws.com
+#   aws cloudformation describe-organizations-access --region <stack_set_region>  # ENABLED?
+#   aws cloudformation activate-organizations-access --region <stack_set_region>  # if not
+#
+# Activated through CloudFormation rather than `organizations enable-aws-service-access`:
+# that is the documented path, and it also creates the management account's
+# AWSServiceRoleForCloudFormationStackSetsOrgAdmin service-linked role. It should register
+# the Organizations-side trusted service (`member.org.stacksets.cloudformation.amazonaws.com`,
+# visible via `organizations list-aws-service-access-for-organization`) on its own — enabling
+# that principal by hand is a troubleshooting step, not a second prerequisite, and it is not
+# sufficient alone: it does not flip the CloudFormation-side status the StackSet checks.
 #
 # A service-managed StackSet fails without it. It is deliberately not managed here: the only
 # Terraform resource that enables trusted access is `aws_organizations_organization`, which
