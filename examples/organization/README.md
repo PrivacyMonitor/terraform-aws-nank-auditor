@@ -5,14 +5,28 @@ single-account example once per account.
 
 ## Before you start
 
-Call the vendor's setup endpoint to get your `externalId`:
+Get your external ID from the nank.ai app. Go to **Integration → Amazon Web Services →
+Connect AWS**, and pick **AWS Organization** on the first step:
 
-```
-GET /organizations/{orgId}/integrations/{id}/setup
-```
+![Connect AWS — choose AWS Organization](https://raw.githubusercontent.com/PrivacyMonitor/terraform-aws-nank-auditor/main/images/aws_org_1.png)
 
-That is the only value you need to supply. The account the vendor assumes the role from is
-already baked into the module — there is nothing to copy or compare.
+The next step shows the **External ID**. Copy it — that is the only value you need to supply:
+
+![Connect AWS — external ID, vendor account ID, role name](https://raw.githubusercontent.com/PrivacyMonitor/terraform-aws-nank-auditor/main/images/aws_org_2.png)
+
+Leave this step open; you come back to it at the end to paste the management account's role
+ARN.
+
+The other two values on that screen are already baked into the module and are shown so you
+can confirm they match — there is nothing to copy:
+
+| Screen | Module |
+| --- | --- |
+| Vendor account ID `905418468961` | `vendor_account_id` default |
+| Role name `nank-auditor` | the role this module creates |
+
+The screen describes a service-managed StackSet, which is exactly what this example creates
+— Terraform here replaces the console flow, it does not run alongside it.
 
 Run everything with **management account** credentials.
 
@@ -66,7 +80,8 @@ To target specific OUs instead of the whole organization, uncomment
 terraform output role_arn
 ```
 
-That's the **management account's** role — the only ARN you submit. Member-account roles are
+That's the **management account's** role — the only ARN you submit. Paste it into **Role ARN
+(after the stack finishes)** on the wizard step you left open. Member-account roles are
 discovered by the vendor, never submitted individually.
 
 Accounts added to the organization later get the role automatically; no further applies.

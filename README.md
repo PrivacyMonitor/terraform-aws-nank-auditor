@@ -20,101 +20,20 @@ rather than in this repo; the three grants in it that *can* reach data are the t
 `Deny` above revokes, and a `Deny` always wins. The two policies this module writes itself
 are readable in full at [`policies/`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/tree/main/policies).
 
-## Before you start
+## Get started
 
-Call the vendor's setup endpoint to get your `externalId` — the one value that is specific
-to your workspace:
+Pick the example that matches what you're connecting and follow its README — each is a
+runnable root module, complete with provider wiring, ready to copy or clone:
 
-```
-GET /organizations/{orgId}/integrations/{id}/setup
-```
+- **[`examples/single-account`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/tree/main/examples/single-account)** — one AWS account.
+- **[`examples/organization`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/tree/main/examples/organization)** — management account plus every
+  member account, in one apply. Don't run the single-account example once per account.
 
-Treat it as a secret — pass it from a variable or your secret store, don't commit it.
+Both walk through getting your external ID from the app, the one-time prerequisites, the
+apply, and submitting the role ARN back to the vendor.
 
-That is the only value you supply. Everything else the role needs — the vendor account it
-trusts, the role name, the policies — is already baked into the module.
-
-## One AWS account
-
-```hcl
-module "nank_auditor" {
-  source  = "PrivacyMonitor/nank-auditor/aws"
-  version = "~> 1.0"
-
-  external_id = var.nank_external_id
-}
-
-output "nank_role_arn" {
-  value = module.nank_auditor.role_arn
-}
-```
-
-`terraform apply`, then submit `role_arn` to the vendor and verify the connection.
-
-## Whole AWS Organization
-
-Run with **management account** credentials. One apply covers the management account's role
-*and* every member account.
-
-```hcl
-module "nank_auditor" {
-  source  = "PrivacyMonitor/nank-auditor/aws"
-  version = "~> 1.0"
-
-  external_id = var.nank_external_id
-
-  organization_enabled = true
-
-  # Optional — omit to target the organization root, i.e. every account.
-  # organizational_unit_ids = ["ou-abcd-11111111"]
-}
-```
-
-One-time prerequisite, from the management account — trusted access between StackSets and
-AWS Organizations. Run these in the **same region you are applying in** (`stack_set_region`,
-or your provider's region): the status is reported per region, so activating it elsewhere
-does not count. Check whether you already have it (Control Tower and most established
-organizations do):
-
-```bash
-aws cloudformation describe-organizations-access --region <your-region>
-```
-
-If that prints anything other than `ENABLED`:
-
-```bash
-aws cloudformation activate-organizations-access --region <your-region>
-```
-
-Your organization must also have [all features](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_org_support-all-features.html)
-enabled — service-managed StackSets are unavailable with consolidated billing only.
-
-If the apply still fails on trusted access after `describe-organizations-access` reports
-`ENABLED`, confirm the Organizations side agrees — the list should contain
-`member.org.stacksets.cloudformation.amazonaws.com`:
-
-```bash
-aws organizations list-aws-service-access-for-organization
-```
-
-Member accounts are reached through a service-managed CloudFormation StackSet, because
-Terraform has no native cross-account fan-out. Auto-deployment is on, so accounts added to
-the organization later get the role with no further applies.
-
-Submit the **management account's** `role_arn`. Member-account roles are discovered by the
-vendor, not submitted.
-
-## Examples
-
-The snippets above are `module` blocks — this module declares no provider of its own, so it
-needs a root module around it. `examples/` has that wiring complete, ready to copy or clone:
-
-- [`examples/single-account`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/tree/main/examples/single-account) — one AWS account.
-- [`examples/organization`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/tree/main/examples/organization) — management account plus
-  every member account, in one apply.
-
-Each is a runnable directory: `cp terraform.tfvars.example terraform.tfvars`, fill in your
-external ID, `terraform init && terraform apply`.
+The rest of this page is reference: what the role can read, and the module's inputs and
+outputs for wiring it into your own root module instead of an example.
 
 ## Inputs
 
