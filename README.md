@@ -14,8 +14,11 @@ Organization.
 | `NankAdditionalPermissions` | Denies `rds:DownloadDBLogFilePortion`, `datapipeline:EvaluateExpression` and `datapipeline:QueryObjects` — the three `SecurityAudit` grants that can reach data rather than configuration. Adds read-only CodeCommit pull-request, IAM Identity Center and AWS Backup calls that `SecurityAudit` doesn't cover. |
 | `NankManagementAccountPermissions` | Only when `organization_enabled`, and only in the management account: `organizations:List*` / `Describe*`, to enumerate member accounts. |
 
-No `Allow` in any of them can write, delete, or read object data — no `s3:GetObject`, no
-database queries, no `kms:Decrypt`. The exact statements are in [`policies/`](policies).
+Nothing here can write, delete, or read object data — no `s3:GetObject`, no database
+queries, no `kms:Decrypt`. `SecurityAudit` is AWS-managed, so its statements live with AWS
+rather than in this repo; the three grants in it that *can* reach data are the three the
+`Deny` above revokes, and a `Deny` always wins. The two policies this module writes itself
+are readable in full at [`policies/`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/tree/main/policies).
 
 ## Before you start
 
@@ -28,9 +31,8 @@ GET /organizations/{orgId}/integrations/{id}/setup
 
 Treat it as a secret — pass it from a variable or your secret store, don't commit it.
 
-The same response carries a `vendorAccountId`. You do not normally need it: the module
-already defaults to the vendor's production account. Pass `vendor_account_id` only if the
-value the endpoint returns differs from that default.
+That is the only value you supply. Everything else the role needs — the vendor account it
+trusts, the role name, the policies — is already baked into the module.
 
 ## One AWS account
 
@@ -107,9 +109,9 @@ vendor, not submitted.
 The snippets above are `module` blocks — this module declares no provider of its own, so it
 needs a root module around it. `examples/` has that wiring complete, ready to copy or clone:
 
-- [`examples/single-account`](examples/single-account) — one AWS account.
-- [`examples/organization`](examples/organization) — management account plus every member
-  account, in one apply.
+- [`examples/single-account`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/tree/main/examples/single-account) — one AWS account.
+- [`examples/organization`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/tree/main/examples/organization) — management account plus
+  every member account, in one apply.
 
 Each is a runnable directory: `cp terraform.tfvars.example terraform.tfvars`, fill in your
 external ID, `terraform init && terraform apply`.
@@ -119,7 +121,7 @@ external ID, `terraform init && terraform apply`.
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `external_id` | string | *required* | External ID from the setup endpoint. Sensitive. |
-| `vendor_account_id` | string | `"905418468961"` | AWS account ID that assumes the role. Same for every customer — override only if the setup endpoint returns something else. |
+| `vendor_account_id` | string | `"905418468961"` | The vendor's AWS account, already set. Identical for every customer; nothing to supply. |
 | `organization_enabled` | bool | `false` | Apply in an Organization's management account: adds org-discovery permissions and deploys to member accounts. |
 | `organizational_unit_ids` | list(string) | `[]` | OUs to target. Empty = organization root. |
 | `stack_set_name` | string | `"nank-auditor"` | StackSet name in the management account. |
@@ -142,11 +144,17 @@ external ID, `terraform init && terraform apply`.
   hard-codes it. Making it configurable would let the two disagree.
 - **`stack_set_region` is decided once.** Changing it after the first apply replaces every
   stack-set instance, deleting and recreating the role in every member account.
-- **Changing `external_id` or `vendor_account_id`** updates the trust policy in place; for
-  member accounts it flows through a StackSet update.
+- **Changing `external_id`** updates the trust policy in place; for member accounts it
+  flows through a StackSet update.
+- **[`auditor-template.yaml`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/blob/main/auditor-template.yaml) is the StackSet body**,
+  not something you deploy by hand. Terraform passes the real `ExternalId` and
+  `VendorAccountId` into it, which is why its parameter defaults are `REPLACE_WITH_*`
+  placeholders. It is the same template the vendor's console flow serves to customers who
+  connect with CloudFormation instead of Terraform — kept in one file so both paths grant
+  exactly the same permissions.
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE).
+Apache License 2.0 — see [LICENSE](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/blob/main/LICENSE).
 
 Copyright 2026 PrivacyMonitor

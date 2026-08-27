@@ -11,9 +11,8 @@ Call the vendor's setup endpoint to get your `externalId`:
 GET /organizations/{orgId}/integrations/{id}/setup
 ```
 
-That is the only value you need to supply — the account the vendor assumes the role from is
-already the module's default. If the endpoint's `vendorAccountId` differs from it, set
-`vendor_account_id` on the `module` block in `main.tf`.
+That is the only value you need to supply. The account the vendor assumes the role from is
+already baked into the module — there is nothing to copy or compare.
 
 Run everything with **management account** credentials.
 

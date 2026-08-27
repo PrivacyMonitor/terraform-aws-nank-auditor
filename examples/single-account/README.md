@@ -10,9 +10,8 @@ Call the vendor's setup endpoint to get your `externalId`:
 GET /organizations/{orgId}/integrations/{id}/setup
 ```
 
-That is the only value you need to supply — the account the vendor assumes the role from is
-already the module's default. If the endpoint's `vendorAccountId` differs from it, set
-`vendor_account_id` on the `module` block in `main.tf`.
+That is the only value you need to supply. The account the vendor assumes the role from is
+already baked into the module — there is nothing to copy or compare.
 
 You need credentials for the account you're connecting, with permission to create IAM roles
 and policies.
@@ -38,5 +37,6 @@ Submit that ARN in the vendor UI and verify the connection.
 
 ## Connecting a whole AWS Organization instead?
 
-Use [`../organization`](../organization) — one apply covers the management account and every
+Use [`examples/organization`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/tree/main/examples/organization) — one apply covers the
+management account and every
 member account. Don't run this example once per account.

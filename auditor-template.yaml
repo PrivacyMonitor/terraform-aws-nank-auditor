@@ -23,9 +23,13 @@ Parameters:
     Type: String
     Default: ""
     Description: >-
-      AWS Organization management account ID. The management-only policy is
-      created only in this account; leave the value set for all deployments —
-      the condition handles the rest.
+      AWS Organization management account ID, and ONLY when deploying this
+      template as a regular stack in that account — it is what switches the
+      management-only organization-discovery policy on. Leave it at the empty
+      default everywhere else, including every StackSet deployment to member
+      accounts: an empty value never matches AWS::AccountId, so the condition
+      below keeps that policy suppressed. The Terraform module leaves it unset
+      for exactly this reason and creates the management account's role itself.
 
 Conditions:
   IsManagementAccount: !Equals [!Ref "AWS::AccountId", !Ref ManagementAccountId]

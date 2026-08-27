@@ -25,9 +25,6 @@ module "nank_auditor" {
 
   external_id = var.external_id
 
-  # vendor_account_id defaults to the vendor's production account. Set it only if the setup
-  # endpoint returns a different vendorAccountId.
-
   organization_enabled = true
 
   # Optional — omit to target the organization root, i.e. every account.

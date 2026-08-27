@@ -21,7 +21,4 @@ module "nank_auditor" {
   version = "~> 1.0"
 
   external_id = var.external_id
-
-  # vendor_account_id defaults to the vendor's production account. Set it only if the setup
-  # endpoint returns a different vendorAccountId.
 }
