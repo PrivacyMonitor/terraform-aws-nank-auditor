@@ -32,7 +32,7 @@ data "aws_iam_policy_document" "trust" {
 
 resource "aws_iam_role" "auditor" {
   name               = local.role_name
-  description        = "Cross-account audit role assumed by the compliance vendor"
+  description        = "Cross-account audit role assumed by nank.ai, the compliance vendor"
   assume_role_policy = data.aws_iam_policy_document.trust.json
   tags               = var.tags
 }

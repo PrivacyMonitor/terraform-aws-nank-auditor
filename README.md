@@ -1,23 +1,89 @@
 # terraform-aws-nank-auditor
 
-Creates the cross-account IAM role the compliance vendor assumes to read your AWS
-configuration. Everything it grants is read-only.
+Creates the cross-account IAM role that nank.ai, the compliance vendor,
+assumes to read your AWS configuration. Everything it grants is read-only.
 
 One module covers both cases: a single AWS account, or every account in an AWS
 Organization.
+
+## At a glance
+
+| | Count | Details |
+|---|---|---|
+| IAM roles created | **1** per account | `nank-auditor`. External ID required to assume it. |
+| Policies attached | **2** (**3** in an Organization's management account) | [What the role can read](#what-the-role-can-read) |
+| API operations the vendor calls | **26**, all read-only | [What the vendor collects](#what-the-vendor-collects) |
+| Resource types collected | **13** | [What the vendor collects](#what-the-vendor-collects) |
+| Write actions granted | **0** | |
+
+The role is *granted* more than the vendor *calls*: `SecurityAudit` is AWS's broad read-only
+audit policy, so new checks need no change on your side. The table below is what is actually
+called today.
+
+## What the vendor collects
+
+Configuration metadata only: never object contents, log contents, database rows or secrets.
+Account-scope calls run once per account; region-scope calls run in each region enabled in
+the account. In an Organization, every call runs in every account you keep in scope in the
+app. The app lists every account in the Organization, including any outside
+`organizational_unit_ids`: those have no role, so mark them out of scope or their sync fails.
+
+| Resource type | Scope | API operations |
+|---|---|---|
+| *(connection check)* | Account | `sts:GetCallerIdentity` (needs no permission) |
+| *(member account discovery)* | Management account | `organizations:ListAccounts` |
+| *(enabled regions)* | Account | `ec2:DescribeRegions` |
+| S3 bucket | Account | `s3:ListBuckets`, `s3:GetBucketLocation`, `s3:GetBucketEncryption`, `s3:GetBucketLogging`, `s3:GetBucketVersioning` |
+| IAM password policy | Account | `iam:GetAccountPasswordPolicy` |
+| IAM account summary (root MFA) | Account | `iam:GetAccountSummary` |
+| IAM user (from the credential report: MFA, password and access-key age) | Account | `iam:GenerateCredentialReport`, `iam:GetCredentialReport` |
+| EC2 instance | Region | `ec2:DescribeInstances` |
+| EBS volume | Region | `ec2:DescribeVolumes` |
+| VPC (flow logs) | Region | `ec2:DescribeVpcs`, `ec2:DescribeFlowLogs` |
+| RDS DB instance | Region | `rds:DescribeDBInstances` |
+| Load balancer (ALB/NLB) | Region | `elasticloadbalancing:DescribeLoadBalancers`, `elasticloadbalancing:DescribeListeners` |
+| CloudTrail trail | Region | `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus` |
+| EFS file system | Region | `elasticfilesystem:DescribeFileSystems` |
+| KMS key (rotation) | Region | `kms:ListKeys`, `kms:DescribeKey`, `kms:GetKeyRotationStatus` |
+| Auto Scaling group | Region | `autoscaling:DescribeAutoScalingGroups` |
+
+Two names differ from the IAM action they need: `s3:ListBuckets` is authorized by
+`s3:ListAllMyBuckets`, and `s3:GetBucketEncryption` by `s3:GetEncryptionConfiguration`.
+
+To see every call as it happens, filter CloudTrail on the role:
+`userIdentity.sessionContext.sessionIssuer.userName = nank-auditor`.
+
+## How the vendor stores what it collects
+
+| | Today |
+|---|---|
+| What is kept | The full response of every call above, unredacted, plus each check's result. Auditors need the original response, so nothing is trimmed. This includes IAM user names and their MFA, password and access-key dates (from the credential report), resource tags and descriptions, IP addresses and DNS names, RDS endpoints and master user names, and in an Organization each member account's email. None of the calls above returns passwords, access keys, secret values, object or log contents, or database rows. |
+| Where | Azure Database for PostgreSQL in Azure's Canada Central region, inside the vendor's private network, with public network access disabled. |
+| Encryption at rest | Azure's built-in storage encryption, with Azure-managed keys. No per-customer key and no field-level encryption yet. |
+| Encryption in transit | TLS between AWS and the vendor, and between the vendor's application and its database. |
+| Who in your organization can read it | Members of your organization whose role can view monitors, in the app and through its API. |
+| How long | Kept until deleted; there is no automatic expiry yet. Disconnecting the integration does not erase it. Database backups are kept 30 days. |
+| AI processing | When you run AI verification on a control or requirement, each linked monitor's pass/fail counts and failure reasons are sent to Azure OpenAI in Azure's East US 2 region. The stored responses are not sent. |
+
+**Tags and descriptions are stored as you wrote them.** They are free text, so keep secrets out of them.
 
 ## What the role can read
 
 | Policy | What it does |
 |---|---|
-| `SecurityAudit` | AWS-managed. The descriptive reads an auditor needs — IAM, security groups, S3 bucket settings, encryption and backup configuration. |
-| `NankAdditionalPermissions` | Denies `rds:DownloadDBLogFilePortion`, `datapipeline:EvaluateExpression` and `datapipeline:QueryObjects` — the three `SecurityAudit` grants that can reach data rather than configuration. Adds read-only CodeCommit pull-request, IAM Identity Center and AWS Backup calls that `SecurityAudit` doesn't cover. |
-| `NankManagementAccountPermissions` | Only when `organization_enabled`, and only in the management account: `organizations:List*` / `Describe*`, to enumerate member accounts. |
+| `SecurityAudit` | AWS-managed and versioned by AWS, which adds actions over time; the current version and its full action list are in the [AWS Managed Policy Reference](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html). The descriptive reads an auditor needs — IAM, security groups, S3 bucket settings, encryption and backup configuration. |
+| `NankAdditionalPermissions` | 3 actions denied; 17 allow entries, 3 of them `identitystore:` wildcards (`Describe*`, `Get*`, `List*`). Denies `rds:DownloadDBLogFilePortion`, `datapipeline:EvaluateExpression` and `datapipeline:QueryObjects` — three `SecurityAudit` grants that read data directly (RDS log files, pipeline objects). Adds read-only CodeCommit pull-request, IAM Identity Center and AWS Backup calls that `SecurityAudit` doesn't cover; none is called today, they are granted so those checks can ship without a redeploy. Two of them reach beyond configuration: the CodeCommit calls return pull-request titles, descriptions and review comments, and the `identitystore:` calls return your workforce users and groups, including names, email addresses, phone numbers and postal addresses. |
+| `NankManagementAccountPermissions` | 7 actions allowed. Only when `organization_enabled`, and only in the management account: `organizations:List*` / `Describe*`, to enumerate member accounts. |
 
-Nothing here can write, delete, or read object data — no `s3:GetObject`, no database
-queries, no `kms:Decrypt`. `SecurityAudit` is AWS-managed, so its statements live with AWS
-rather than in this repo; the three grants in it that *can* reach data are the three the
-`Deny` above revokes, and a `Deny` always wins. The two policies this module writes itself
+Nothing here can write or delete, and nothing grants `s3:GetObject`, database queries or
+`kms:Decrypt`. The role can still read more than the vendor calls: `SecurityAudit` includes
+reads whose responses can contain secrets you keep in configuration, such as EC2 user data
+(`ec2:DescribeInstanceAttribute`), ECS task-definition environment variables
+(`ecs:DescribeTaskDefinition`), CloudFormation templates (`cloudformation:GetTemplate`) and
+CodeBuild project environment variables (`codebuild:BatchGetProjects`). The vendor calls none
+of them: the table above is every call, and CloudTrail shows each one. `SecurityAudit` is
+AWS-managed, so its statements live with AWS rather than in this repo, and your role always
+has AWS's current default version. The two policies this module writes itself
 are readable in full at [`policies/`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/tree/main/policies).
 
 ## Get started
@@ -39,7 +105,7 @@ outputs for wiring it into your own root module instead of an example.
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `external_id` | string | *required* | External ID from the setup endpoint. Sensitive. |
+| `external_id` | string | *required* | External ID from the app's AWS connection screen. Sensitive. |
 | `vendor_account_id` | string | `"905418468961"` | The vendor's AWS account, already set. Identical for every customer; nothing to supply. |
 | `organization_enabled` | bool | `false` | Apply in an Organization's management account: adds org-discovery permissions and deploys to member accounts. |
 | `organizational_unit_ids` | list(string) | `[]` | OUs to target. Empty = organization root. |
@@ -61,6 +127,11 @@ outputs for wiring it into your own root module instead of an example.
 - **The role name is fixed at `nank-auditor`.** The vendor derives it from the ARN you
   submit and assumes that same name in every member account, and the StackSet template
   hard-codes it. Making it configurable would let the two disagree.
+- **Who assumes the role.** The trust policy names the vendor's AWS account (`905418468961`)
+  and requires your external ID. The vendor's application reaches your role through one role
+  in that account, `nank-collector`, whose only permission is `sts:AssumeRole` on roles named
+  `nank-auditor`. The application gets that role's credentials through workload identity
+  federation from Azure and holds no long-lived AWS access keys.
 - **`stack_set_region` is decided once.** Changing it after the first apply replaces every
   stack-set instance, deleting and recreating the role in every member account.
 - **Changing `external_id`** updates the trust policy in place; for member accounts it

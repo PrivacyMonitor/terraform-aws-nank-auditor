@@ -6,5 +6,5 @@ variable "region" {
 variable "external_id" {
   type        = string
   sensitive   = true
-  description = "Workspace-specific external ID from the vendor's connection flow (GET /organizations/{orgId}/integrations/{id}/setup). Confused-deputy protection — treat it as a secret and keep it out of version control."
+  description = "Workspace-specific external ID from the app's AWS connection screen. Confused-deputy protection — treat it as a secret and keep it out of version control."
 }

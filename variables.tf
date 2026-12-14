@@ -1,7 +1,7 @@
 variable "external_id" {
   type        = string
   sensitive   = true
-  description = "Workspace-specific external ID from the vendor's connection flow (GET .../integrations/{id}/setup). Confused-deputy protection — treat it as a secret."
+  description = "Workspace-specific external ID from the app's AWS connection screen. Confused-deputy protection — treat it as a secret."
 }
 
 variable "vendor_account_id" {

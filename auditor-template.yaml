@@ -6,8 +6,8 @@ Description: >-
   the management-only policy is created only where AccountId matches
   ManagementAccountId.
 
-  Edit the parameter Defaults below for your vendor/workspace, or use the
-  template the vendor's connection flow generates (it has these baked in).
+  You never edit this file: the vendor's connection flow and the Terraform
+  module fill in the placeholder parameters.
 
 Parameters:
   VendorAccountId:
@@ -50,8 +50,6 @@ Resources:
               - datapipeline:QueryObjects
               - rds:DownloadDBLogFilePortion
             Resource: "*"
-          # Remove the optional blocks below if those products are not
-          # enabled in the vendor's connection flow.
           - Sid: OptionalCodeCommit
             Effect: Allow
             Action:
@@ -109,11 +107,11 @@ Resources:
   AuditorRole:
     Type: AWS::IAM::Role
     Properties:
-      # Fixed name, not a parameter: the vendor assumes this exact name in every member
-      # account, and the StackSet deploying this template to member accounts passes no
-      # parameters. Renaming it breaks organization-wide sync.
+      # Fixed name, not a parameter: the vendor derives the name from the management
+      # account's role ARN and assumes that exact name in every member account. Renaming
+      # it breaks organization-wide sync.
       RoleName: nank-auditor
-      Description: Cross-account audit role assumed by the compliance vendor
+      Description: Cross-account audit role assumed by nank.ai, the compliance vendor
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
