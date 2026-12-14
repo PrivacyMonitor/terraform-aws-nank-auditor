@@ -75,6 +75,26 @@ To see every call as it happens, filter CloudTrail on the role:
 | `NankAdditionalPermissions` | 3 actions denied; 17 allow entries, 3 of them `identitystore:` wildcards (`Describe*`, `Get*`, `List*`). Denies `rds:DownloadDBLogFilePortion`, `datapipeline:EvaluateExpression` and `datapipeline:QueryObjects` — three `SecurityAudit` grants that read data directly (RDS log files, pipeline objects). Adds read-only CodeCommit pull-request, IAM Identity Center and AWS Backup calls that `SecurityAudit` doesn't cover; none is called today, they are granted so those checks can ship without a redeploy. Two of them reach beyond configuration: the CodeCommit calls return pull-request titles, descriptions and review comments, and the `identitystore:` calls return your workforce users and groups, including names, email addresses, phone numbers and postal addresses. |
 | `NankManagementAccountPermissions` | 7 actions allowed. Only when `organization_enabled`, and only in the management account: `organizations:List*` / `Describe*`, to enumerate member accounts. |
 
+### Full action list of the two module policies
+
+Kept in step with [`policies/`](https://github.com/PrivacyMonitor/terraform-aws-nank-auditor/tree/main/policies), which is what Terraform applies.
+
+**`NankAdditionalPermissions`** (every account)
+
+| Effect | Service | Actions |
+|---|---|---|
+| Deny | RDS | `rds:DownloadDBLogFilePortion` |
+| Deny | Data Pipeline | `datapipeline:EvaluateExpression`, `datapipeline:QueryObjects` |
+| Allow | AWS Backup | `backup:DescribeBackupVault`, `backup:GetBackupPlan`, `backup:GetBackupSelection`, `backup:ListBackupJobs`, `backup:ListBackupPlans`, `backup:ListBackupSelections`, `backup:ListProtectedResources`, `backup:ListRecoveryPointsByResource` |
+| Allow | CodeCommit | `codecommit:GetApprovalRuleTemplate`, `codecommit:ListPullRequests`, `codecommit:GetPullRequest`, `codecommit:GetPullRequestApprovalStates`, `codecommit:GetCommentsForPullRequest` |
+| Allow | IAM Identity Center | `identitystore:Describe*`, `identitystore:Get*`, `identitystore:List*`, `identitystore:IsMemberInGroups` |
+
+**`NankManagementAccountPermissions`** (management account only, when `organization_enabled`)
+
+| Effect | Service | Actions |
+|---|---|---|
+| Allow | Organizations | `organizations:DescribeAccount`, `organizations:DescribeOrganization`, `organizations:ListAccounts`, `organizations:ListAccountsForParent`, `organizations:ListOrganizationalUnitsForParent`, `organizations:ListRoots`, `organizations:ListTagsForResource` |
+
 Nothing here can write or delete, and nothing grants `s3:GetObject`, database queries or
 `kms:Decrypt`. The role can still read more than the vendor calls: `SecurityAudit` includes
 reads whose responses can contain secrets you keep in configuration, such as EC2 user data
