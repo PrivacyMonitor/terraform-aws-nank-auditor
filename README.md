@@ -23,8 +23,8 @@ called today.
 ## What the vendor collects
 
 Configuration metadata only: never object contents, log contents, database rows or secrets.
-Account-scope calls run once per account; region-scope calls run in each region enabled in
-the account. In an Organization, every call runs in every account you keep in scope in the
+Account-scope calls run once per account; region-scope calls run only in the regions you
+select in the app (no selection = every region enabled in the account). In an Organization, every call runs in every account you keep in scope in the
 app. The app lists every account in the Organization, including any outside
 `organizational_unit_ids`: those have no role, so mark them out of scope or their sync fails.
 
@@ -33,7 +33,7 @@ app. The app lists every account in the Organization, including any outside
 | *(connection check)* | Account | `sts:GetCallerIdentity` (needs no permission) |
 | *(member account discovery)* | Management account | `organizations:ListAccounts` |
 | *(enabled regions)* | Account | `ec2:DescribeRegions` |
-| S3 bucket | Account | `s3:ListBuckets`, `s3:GetBucketLocation`, `s3:GetBucketEncryption`, `s3:GetBucketLogging`, `s3:GetBucketVersioning` |
+| S3 bucket | Account list, per-bucket reads by bucket region | `s3:ListBuckets`, `s3:GetBucketLocation` (only with no region selection), `s3:GetBucketEncryption`, `s3:GetBucketLogging`, `s3:GetBucketVersioning` |
 | IAM password policy | Account | `iam:GetAccountPasswordPolicy` |
 | IAM account summary (root MFA) | Account | `iam:GetAccountSummary` |
 | IAM user (from the credential report: MFA, password and access-key age) | Account | `iam:GenerateCredentialReport`, `iam:GetCredentialReport` |
@@ -46,6 +46,22 @@ app. The app lists every account in the Organization, including any outside
 | EFS file system | Region | `elasticfilesystem:DescribeFileSystems` |
 | KMS key (rotation) | Region | `kms:ListKeys`, `kms:DescribeKey`, `kms:GetKeyRotationStatus` |
 | Auto Scaling group | Region | `autoscaling:DescribeAutoScalingGroups` |
+
+### What region selection does not limit
+
+Selecting regions keeps every regional call inside them, with these exceptions:
+
+- **Global services** run regardless of selection: `sts:GetCallerIdentity`,
+  `organizations:ListAccounts`, and every IAM call.
+- **S3**: `s3:ListBuckets` is global and returns every bucket in the account. The vendor reads
+  details only for buckets in a selected region, each sent to that bucket's region.
+- **`ec2:DescribeRegions`** goes to the first selected region that is enabled by default in every
+  account. If you select only opt-in regions, it goes to `us-east-1` instead.
+- **CloudTrail**: a trail that covers all regions is collected even if it was created in a region
+  you did not select. The vendor reads it from a selected region and never calls the other one.
+  A trail that covers only an unselected region is not collected.
+  For example, you select only `ca-central-1`. A trail created in `us-east-1` that covers all
+  regions is collected, read from `ca-central-1`. A trail that covers only `us-east-1` is not.
 
 Two names differ from the IAM action they need: `s3:ListBuckets` is authorized by
 `s3:ListAllMyBuckets`, and `s3:GetBucketEncryption` by `s3:GetEncryptionConfiguration`.
